@@ -10,12 +10,13 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "node --watch --experimental-strip-types src/main.ts",
+    "dev": "tsc -p tsconfig.json && node dist/main.js",
     "start": "node dist/main.js",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check .",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "dev:mac": "bash scripts/dev-mac.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
