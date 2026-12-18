@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { Express, NextFunction, Request, Response } from "express";
-import { ContextError, contextFromHeaders } from "./mcp/context.js";
+import { ContextError, contextFromMeta, type RequestContext } from "./mcp/context.js";
 import { buildServer, type ServerOptions } from "./mcp/server.js";
 import type { EatingService } from "./service.js";
 
@@ -32,9 +32,12 @@ export function createApp(service: EatingService, todayHtml: string, opts: HttpO
   });
 
   app.post("/mcp", requirePlatform(opts), async (req: Request, res: Response) => {
-    let ctx: ReturnType<typeof contextFromHeaders>;
+    // Only tool calls need the user. tools/list, resources/read and initialize work without.
+    let ctx: RequestContext | null = null;
     try {
-      ctx = contextFromHeaders((name) => req.get(name), opts.devMode);
+      if (req.body?.method === "tools/call") {
+        ctx = contextFromMeta(req.body.params?._meta, opts.devMode);
+      }
     } catch (e) {
       if (e instanceof ContextError) {
         res.status(400).json({ error: "bad_request", message: e.message });

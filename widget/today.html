@@ -53,7 +53,6 @@
   .thumb.empty { background: none; border: 2px dashed var(--line2); }
   .meal-main { flex: 1; min-width: 0; }
   .tag { margin-left: 6px; padding: 2px 10px; border-radius: 12px; background: var(--ink); color: var(--white); font-size: 13px; font-weight: 600; }
-  .hp-tag { margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--berry); font-size: 13px; font-weight: 600; }
   .menu-wrap { position: relative; }
   [role=menu] { position: absolute; right: 0; top: 50px; z-index: 3; width: 220px; background: var(--white); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 8px 24px rgba(34,28,35,.12); padding: 6px 0; }
   [role=menuitem] { display: block; width: 100%; text-align: left; min-height: 44px; padding: 0 16px; border: 0; background: var(--white); }
@@ -91,7 +90,6 @@
 const { App } = globalThis.ExtApps;
 
 const HP_KEY = "betterhuman.app/hp";
-const ACTIONS_KEY = "betterhuman.app/actions";
 const QUICK_NAMES = ["Snack", "Post-gym meal", "Supper"];
 const NUTRIENTS = [
   { key: "kcal", label: "Calories", unit: "kcal", icon: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 3s1-4 1-7z"/>' },
@@ -313,7 +311,7 @@ function renderMeal(m) {
       h("div", { class: "meal-main" },
         state.renaming === m.id ? renderRename(m) : h("div", { class: "row" },
           h("span", {}, h("strong", {}, m.name), m.isNext ? h("span", { class: "tag" }, "Next meal") : null),
-          logged ? h("span", {}, `${fmt(m.nutrients.kcal)} kcal`, h("span", { class: "hp-tag" }, "+10 HP")) : null),
+          logged ? h("span", {}, `${fmt(m.nutrients.kcal)} kcal`) : null),
         h("div", { class: "muted" }, detail)),
       !logged ? h("button", { class: `pill${m.isNext ? " dark" : " ghost"}`, disabled: busyPhoto, onclick: () => logPhoto(m) },
         busyPhoto ? "Reading photo…" : "Add photo") : null,
@@ -383,7 +381,7 @@ function renderNextPanel() {
   return h("div", { class: "panel", "aria-label": "Ideas for your next meal" },
     h("div", { class: "row", style: "align-items:center" },
       h("p", { style: "margin:0" }, n.aim ? [h("strong", {}, `Aim for about ${fmt(n.aim.kcal)} kcal`), " with fibre and some protein. "] : "Ideas fit what's left of today. ",
-        "Log it to earn ", h("strong", { style: "color:var(--berry)" }, "+10 HP"), "."),
+        "Today's targets are ", h("strong", { style: "color:var(--berry)" }, `${state.day.targetProgressPct}% met`), ", and your HP grows with them (up to 10 a day)."),
       h("div", { class: "seg", role: "radiogroup", "aria-label": "Where the food comes from" },
         [["kitchen", "From my kitchen"], ["shop", "I need to shop"]].map(([v, label]) =>
           h("button", { role: "radio", "aria-checked": n.source === v, onclick: () => { n.source = v; n.ideas = null; render(); } }, label)))),

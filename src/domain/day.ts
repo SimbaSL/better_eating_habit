@@ -1,5 +1,5 @@
 import { add, percentOf, rounded, sumItems, ZERO } from "./nutrients.js";
-import type { Meal, NutrientKey, Nutrients } from "./types.js";
+import { type Meal, NUTRIENT_KEYS, type NutrientKey, type Nutrients } from "./types.js";
 
 export interface MealView {
   id: string;
@@ -21,6 +21,8 @@ export interface DaySummary {
   furthestBehind: NutrientKey[];
   meals: MealView[];
   nextMealId: string | null;
+  /** 0 to 100: how much of today's targets is met, each target capped at 100%. Drives HP. */
+  targetProgressPct: number;
 }
 
 export function sortMeals(meals: readonly Meal[]): Meal[] {
@@ -54,6 +56,9 @@ export function summarizeDay(date: string, meals: readonly Meal[], targets: Nutr
     eaten,
     percent,
     kcalLeft: Math.max(0, Math.round(targets.kcal - eaten.kcal)),
+    targetProgressPct: Math.round(
+      NUTRIENT_KEYS.reduce((sum, k) => sum + Math.min(100, percent[k]), 0) / NUTRIENT_KEYS.length,
+    ),
     furthestBehind: behind,
     nextMealId: next?.id ?? null,
     meals: ordered.map((m) => ({

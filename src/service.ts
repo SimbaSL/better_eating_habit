@@ -12,7 +12,7 @@ import {
   type RangePreset,
   validateRange,
 } from "./domain/history.js";
-import { mealLogged, mealUnlogged } from "./domain/hp.js";
+import { dayProgress } from "./domain/hp.js";
 import { ingredientIcon } from "./domain/icons.js";
 import { forGrams, scale } from "./domain/nutrients.js";
 import { dailyTargets } from "./domain/targets.js";
@@ -86,20 +86,18 @@ export class EatingService {
     return this.getToday(ctx);
   }
 
-  /** Deleting a logged meal also takes its HP back. */
+  /** Deleting a logged meal lowers today's progress, and so its HP. */
   async deleteMeal(ctx: UserContext, mealId: string): Promise<ActionResult<DaySummary>> {
-    const meal = await this.mustGet(ctx, mealId);
+    await this.mustGet(ctx, mealId);
     await this.store.delete(ctx.userId, mealId);
-    const actions = meal.status === "logged" ? [mealUnlogged(meal.id)] : [];
-    return { value: await this.getToday(ctx), actions };
+    return this.withProgress(ctx);
   }
 
-  /** Analyses a meal photo and logs the meal. Re-logging a meal keeps its single HP award. */
+  /** Analyses a meal photo and logs the meal. The photo itself is not kept. */
   async logMealPhoto(
     ctx: UserContext,
     mealId: string,
     photo: PhotoInput,
-    photoRef?: string,
   ): Promise<ActionResult<DaySummary>> {
     const meal = await this.mustGet(ctx, mealId);
     const analysis = await this.ai.analyzeMeal(photo);
@@ -109,10 +107,8 @@ export class EatingService {
     meal.items = analysis.items.map((d) => this.toFoodItem(d.name, d.grams, d.estimatePer100g));
     meal.status = "logged";
     meal.loggedAt = this.now().toISOString();
-    if (photoRef) meal.photoRef = photoRef;
-    else delete meal.photoRef;
     await this.store.put(meal);
-    return { value: await this.getToday(ctx), actions: [mealLogged(meal.id)] };
+    return this.withProgress(ctx);
   }
 
   /** Corrects the foods and grams of a meal by hand. */
@@ -120,7 +116,7 @@ export class EatingService {
     ctx: UserContext,
     mealId: string,
     items: { name: string; grams: number }[],
-  ): Promise<DaySummary> {
+  ): Promise<ActionResult<DaySummary>> {
     const meal = await this.mustGet(ctx, mealId);
     if (meal.status !== "logged") throw new UserInputError("Add a photo before editing the foods.");
     const previous = new Map(meal.items.map((i) => [normalizeName(i.name), i]));
@@ -143,7 +139,13 @@ export class EatingService {
       );
     });
     await this.store.put(meal);
-    return this.getToday(ctx);
+    return this.withProgress(ctx);
+  }
+
+  /** Today's summary plus the progress report the platform turns into HP. */
+  private async withProgress(ctx: UserContext): Promise<ActionResult<DaySummary>> {
+    const value = await this.getToday(ctx);
+    return { value, actions: [dayProgress(value)] };
   }
 
   async scanKitchen(photo: PhotoInput): Promise<{ name: string; icon: string }[]> {

@@ -48,11 +48,16 @@ export interface Meal {
   /** Time the photo was logged, ISO 8601. */
   loggedAt?: string;
   /** Platform storage reference of the meal photo; the tool never keeps the image itself. */
-  photoRef?: string;
   items: FoodItem[];
 }
 
 /** A completed action the platform turns into HP. Ids make reports idempotent. */
-export type HpAction =
-  | { id: string; type: "meal_logged"; mealId: string }
-  | { id: string; type: "meal_unlogged"; mealId: string; reverses: string };
+/** Latest progress towards today's targets; the platform keeps the newest report per id. */
+export interface HpAction {
+  id: string;
+  type: "day_progress";
+  area: "eat";
+  date: string;
+  /** 0 to 100: mean of each target's percent, each capped at 100. */
+  progressPct: number;
+}

@@ -26,7 +26,7 @@ npm run build && npm start  # http://127.0.0.1:3000/mcp
 | `PLATFORM_TOKEN` | Bearer token the Better Human platform sends. Required unless dev mode. |
 | `ANTHROPIC_API_KEY` | Claude API key for photo analysis and meal ideas. |
 | `PHOTO_HOSTS` | Comma-separated hosts photo links may point at. Empty allows any https host. |
-| `DEV_ALLOW_ANON` | `1` lets requests without platform headers use a dev user. Ignored in production. |
+| `DEV_ALLOW_ANON` | `1` lets tool calls without the platform's user context use a dev user. Ignored in production. |
 
 ### On a Mac: secrets from the Keychain
 
@@ -48,8 +48,9 @@ CI runs all three plus the build on every pull request.
 
 ## How it fits the platform
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the tools, the platform headers
-and the HP (human point) contract.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the tools, the user context in
+`_meta` and the HP (human point) contract. New to MCP? Start with
+[docs/HOW-THIS-MCP-SERVER-WORKS.md](docs/HOW-THIS-MCP-SERVER-WORKS.md).
 
 ## Status
 

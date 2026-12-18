@@ -11,7 +11,13 @@ import { FoodAiError } from "../ai/foodAi.js";
 import { HP_ACTIONS_META_KEY, HP_TOTALS_META_KEY } from "../domain/hp.js";
 import { DEFAULT_ICON, ICONS } from "../domain/icons.js";
 import type { HpAction } from "../domain/types.js";
-import { type EatingService, MAX_GRAMS, MAX_NAME_LENGTH, UserInputError } from "../service.js";
+import {
+  type EatingService,
+  MAX_GRAMS,
+  MAX_NAME_LENGTH,
+  type UserContext,
+  UserInputError,
+} from "../service.js";
 import type { RequestContext } from "./context.js";
 import { MEDIA_TYPES, toPhotoInput } from "./photo.js";
 
@@ -56,19 +62,21 @@ const photoShape = {
 };
 
 /**
- * One server per request: the platform's headers fix the user for the whole call, so no tool
- * can reach another user's meals.
+ * One server per request: the user context in the call's _meta fixes the user for the whole
+ * call, so no tool can reach another user's meals.
  */
 export function buildServer(
   service: EatingService,
-  ctx: RequestContext,
+  ctx: RequestContext | null,
   todayHtml: string,
   options: ServerOptions,
 ): McpServer {
   const server = new McpServer({ name: "better-eating-habit", version: VERSION });
-  const user = ctx.user;
+  // The HTTP layer only builds a context for tools/call, so handlers can rely on it.
+  const user = ctx?.user as UserContext;
 
   const run = async (work: () => Promise<{ value: unknown; actions?: HpAction[] }>) => {
+    if (!ctx) return fail("Missing user context.");
     try {
       const { value, actions = [] } = await work();
       return ok(value, actions, ctx);
@@ -119,7 +127,7 @@ export function buildServer(
     server,
     "delete_meal",
     {
-      description: "Deletes a meal and its photo. A logged meal's HP is taken back.",
+      description: "Deletes a meal. Today's progress, and so its HP, goes down with it.",
       inputSchema: { mealId },
       annotations: { destructiveHint: true },
       _meta: { ui: { resourceUri: TODAY_URI } },
@@ -132,16 +140,11 @@ export function buildServer(
     "log_meal_photo",
     {
       description:
-        "Logs a meal from a photo: finds the foods and grams, estimates calories, protein, fibre and vitamins, and marks the meal as eaten (+HP).",
+        "Logs a meal from a photo: finds the foods and grams, estimates calories, protein, fibre and vitamins, and marks the meal as eaten. Reports today's target progress for HP.",
       inputSchema: { mealId, ...photoShape },
       _meta: { ui: { resourceUri: TODAY_URI } },
     },
-    (a) =>
-      run(() => {
-        const photo = toPhotoInput(a, options.photoHosts);
-        const ref = photo.kind === "url" ? photo.url : undefined;
-        return service.logMealPhoto(user, a.mealId, photo, ref);
-      }),
+    (a) => run(() => service.logMealPhoto(user, a.mealId, toPhotoInput(a, options.photoHosts))),
   );
 
   registerAppTool(
@@ -159,7 +162,7 @@ export function buildServer(
       annotations: { idempotentHint: true },
       _meta: { ui: { resourceUri: TODAY_URI } },
     },
-    (a) => run(async () => ({ value: await service.editItems(user, a.mealId, a.items) })),
+    (a) => run(() => service.editItems(user, a.mealId, a.items)),
   );
 
   registerAppTool(

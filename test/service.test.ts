@@ -13,7 +13,7 @@ describe("EatingService", () => {
     expect(day.kcalLeft).toBe(2760);
   });
 
-  it("logs a photo: database numbers first, model estimates otherwise, one HP action", async () => {
+  it("logs a photo: database numbers first, model estimates otherwise, day progress for HP", async () => {
     const { service } = makeService();
     const ctx = userCtx();
     const lunch = (await service.getToday(ctx)).meals[1];
@@ -24,13 +24,20 @@ describe("EatingService", () => {
     expect(logged?.status).toBe("logged");
     // 400 g salmon soup (75/100 g) + 60 g rye bread (230/100 g) + 50 g dip estimated at 200/100 g.
     expect(logged?.nutrients.kcal).toBe(300 + 138 + 100);
+    // Progress: kcal 538/2760 = 19%, protein, fibre, vitamins below target too; mean, capped.
     expect(actions).toEqual([
-      { id: `meal_logged:${lunch.id}`, type: "meal_logged", mealId: lunch.id },
+      {
+        id: "day_progress:2026-12-17",
+        type: "day_progress",
+        area: "eat",
+        date: "2026-12-17",
+        progressPct: value.targetProgressPct,
+      },
     ]);
 
-    // Retaking the photo reports the same action id, so HP is not awarded twice.
+    // Retaking the photo reports the same day id with the same progress, so HP is not doubled.
     const again = await service.logMealPhoto(ctx, lunch.id, PHOTO);
-    expect(again.actions[0]?.id).toBe(`meal_logged:${lunch.id}`);
+    expect(again.actions).toEqual(actions);
   });
 
   it("rejects photos without food", async () => {
@@ -55,22 +62,24 @@ describe("EatingService", () => {
     );
   });
 
-  it("takes HP back only when a logged meal is deleted", async () => {
+  it("lowers today's progress again when a logged meal is deleted", async () => {
     const { service } = makeService();
     const ctx = userCtx();
     const [breakfast, lunch] = (await service.getToday(ctx)).meals;
     if (!breakfast || !lunch) throw new Error("missing meals");
-    await service.logMealPhoto(ctx, breakfast.id, PHOTO);
+    const after = await service.logMealPhoto(ctx, breakfast.id, PHOTO);
+    expect(after.actions[0]?.progressPct).toBeGreaterThan(0);
 
     const planned = await service.deleteMeal(ctx, lunch.id);
-    expect(planned.actions).toEqual([]);
+    expect(planned.actions[0]?.progressPct).toBe(after.actions[0]?.progressPct);
     const logged = await service.deleteMeal(ctx, breakfast.id);
     expect(logged.actions).toEqual([
       {
-        id: `meal_unlogged:${breakfast.id}`,
-        type: "meal_unlogged",
-        mealId: breakfast.id,
-        reverses: `meal_logged:${breakfast.id}`,
+        id: "day_progress:2026-12-17",
+        type: "day_progress",
+        area: "eat",
+        date: "2026-12-17",
+        progressPct: 0,
       },
     ]);
     expect(logged.value.meals.map((m) => m.name)).toEqual(["Dinner"]);
@@ -104,7 +113,7 @@ describe("EatingService", () => {
     if (!meal) throw new Error("no meal");
     await service.logMealPhoto(ctx, meal.id, PHOTO);
 
-    const day = await service.editItems(ctx, meal.id, [
+    const { value: day } = await service.editItems(ctx, meal.id, [
       { name: "Rye bread", grams: 100 },
       { name: "Mystery dip", grams: 25 },
     ]);

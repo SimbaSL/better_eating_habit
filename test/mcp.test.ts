@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/http.js";
-import { contextFromHeaders, HEADERS } from "../src/mcp/context.js";
+import { CONTEXT_META_KEY, contextFromMeta } from "../src/mcp/context.js";
 import { toPhotoInput } from "../src/mcp/photo.js";
 import { loadTodayHtml, TODAY_URI } from "../src/mcp/server.js";
 import { UserInputError } from "../src/service.js";
@@ -44,45 +44,31 @@ describe("photo input", () => {
 });
 
 describe("request context", () => {
-  const headers = (h: Record<string, string>) => (name: string) => h[name];
+  const meta = (c: Record<string, unknown>) => ({ [CONTEXT_META_KEY]: c });
+  const good = { userId: USER, profile: PROFILE };
 
-  it("reads the user, profile and HP from the platform's headers", () => {
-    const ctx = contextFromHeaders(
-      headers({
-        [HEADERS.user]: USER,
-        [HEADERS.profile]: JSON.stringify(PROFILE),
-        [HEADERS.hp]: JSON.stringify({ today: 30, dailyLimit: 50, week: 210 }),
-        [HEADERS.country]: "fi",
-      }),
+  it("reads the user, profile and HP from the request's _meta", () => {
+    const ctx = contextFromMeta(
+      meta({ ...good, hp: { today: 3, dailyLimit: 10, week: 21 }, country: "fi" }),
       false,
     );
     expect(ctx.user.userId).toBe(USER);
     expect(ctx.user.country).toBe("FI");
-    expect(ctx.hp).toEqual({ today: 30, dailyLimit: 50, week: 210 });
+    expect(ctx.user.timeZone).toBe("Europe/Helsinki");
+    expect(ctx.hp).toEqual({ today: 3, dailyLimit: 10, week: 21 });
   });
 
   it("refuses missing or malformed data outside dev mode", () => {
-    expect(() => contextFromHeaders(headers({}), false)).toThrow(/user id/);
-    expect(() =>
-      contextFromHeaders(headers({ [HEADERS.user]: "../etc", [HEADERS.profile]: "{}" }), false),
-    ).toThrow(/user id/);
-    expect(() =>
-      contextFromHeaders(headers({ [HEADERS.user]: USER, [HEADERS.profile]: "{bad" }), false),
-    ).toThrow(/profile/);
-    expect(() =>
-      contextFromHeaders(
-        headers({
-          [HEADERS.user]: USER,
-          [HEADERS.profile]: JSON.stringify(PROFILE),
-          [HEADERS.timeZone]: "Mars/Base",
-        }),
-        false,
-      ),
-    ).toThrow(/time zone/);
+    expect(() => contextFromMeta(undefined, false)).toThrow(/context/);
+    expect(() => contextFromMeta(meta({ ...good, userId: "../etc" }), false)).toThrow(/userId/);
+    expect(() => contextFromMeta(meta({ userId: USER, profile: {} }), false)).toThrow(/profile/);
+    expect(() => contextFromMeta(meta({ ...good, timeZone: "Mars/Base" }), false)).toThrow(
+      /time zone/,
+    );
   });
 
   it("fills in a dev user and profile in dev mode", () => {
-    expect(contextFromHeaders(headers({}), true).user.userId).toBe("dev-user-0001");
+    expect(contextFromMeta(undefined, true).user.userId).toBe("dev-user-0001");
   });
 });
 
@@ -109,6 +95,17 @@ describe("MCP over HTTP", () => {
   afterAll(() => close());
 
   let nextId = 1;
+  // What the platform adds to every tools/call it forwards.
+  const withContext = (params: unknown) => ({
+    ...(params as object),
+    _meta: {
+      [CONTEXT_META_KEY]: {
+        userId: USER,
+        profile: PROFILE,
+        hp: { today: 3, dailyLimit: 10, week: 21 },
+      },
+    },
+  });
   async function rpc(method: string, params: unknown, auth = `Bearer ${TOKEN}`) {
     const res = await fetch(`${base}/mcp`, {
       method: "POST",
@@ -116,11 +113,8 @@ describe("MCP over HTTP", () => {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         authorization: auth,
-        [HEADERS.user]: USER,
-        [HEADERS.profile]: JSON.stringify(PROFILE),
-        [HEADERS.hp]: JSON.stringify({ today: 30, dailyLimit: 50, week: 210 }),
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params: withContext(params) }),
     });
     const text = await res.text();
     const json = text.startsWith("{")
@@ -162,7 +156,7 @@ describe("MCP over HTTP", () => {
   it("returns today's data with the HP totals, and reports HP actions", async () => {
     const today = await rpc("tools/call", { name: "open_today", arguments: {} });
     const result = today.json.result;
-    expect(result._meta["betterhuman.app/hp"]).toEqual({ today: 30, dailyLimit: 50, week: 210 });
+    expect(result._meta["betterhuman.app/hp"]).toEqual({ today: 3, dailyLimit: 10, week: 21 });
     const day = JSON.parse(result.content[0].text);
     expect(day.meals).toHaveLength(3);
 
@@ -170,9 +164,24 @@ describe("MCP over HTTP", () => {
       name: "log_meal_photo",
       arguments: { mealId: day.meals[0].id, photoBase64: "QUJD", mediaType: "image/jpeg" },
     });
-    expect(logged.json.result._meta["betterhuman.app/actions"]).toEqual([
-      { id: `meal_logged:${day.meals[0].id}`, type: "meal_logged", mealId: day.meals[0].id },
-    ]);
+    const [action] = logged.json.result._meta["betterhuman.app/actions"];
+    expect(action).toMatchObject({ id: `day_progress:${day.date}`, type: "day_progress" });
+    expect(action.progressPct).toBeGreaterThan(0);
+  });
+
+  it("needs the user context for tool calls only", async () => {
+    const post = (method: string, params: unknown) =>
+      fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${TOKEN}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
+      });
+    expect((await post("tools/list", {})).status).toBe(200);
+    expect((await post("tools/call", { name: "open_today", arguments: {} })).status).toBe(400);
   });
 
   it("turns user mistakes into readable tool errors", async () => {

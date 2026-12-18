@@ -6,18 +6,11 @@ import type { Profile } from "../domain/types.js";
 import type { UserContext } from "../service.js";
 
 /**
- * Headers the Better Human platform adds when it forwards a call (see docs/ARCHITECTURE.md).
- * The platform authenticates the user; this tool only ever sees an opaque user id.
+ * The platform puts the user context in each request's `params._meta` under this key, so the
+ * contract does not depend on the transport (see docs/ARCHITECTURE.md). The platform
+ * authenticates the user; this tool only ever sees an opaque user id, never an email.
  */
-export const HEADERS = {
-  user: "x-better-human-user",
-  profile: "x-better-human-profile",
-  hp: "x-better-human-hp",
-  timeZone: "x-better-human-tz",
-  country: "x-better-human-country",
-} as const;
-
-const USER_ID = /^[A-Za-z0-9_-]{8,64}$/;
+export const CONTEXT_META_KEY = "betterhuman.app/context";
 
 const ProfileSchema = z.object({
   ageYears: z.number().int(),
@@ -53,37 +46,45 @@ export interface RequestContext {
   hp: HpTotals | null;
 }
 
-type HeaderGetter = (name: string) => string | undefined;
+const ContextSchema = z.object({
+  userId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+  profile: ProfileSchema,
+  hp: HpSchema.optional(),
+  timeZone: z.string().max(64).default("Europe/Helsinki"),
+  country: z
+    .string()
+    .regex(/^[A-Za-z]{2}$/)
+    .default("FI"),
+});
 
-export function contextFromHeaders(get: HeaderGetter, devMode: boolean): RequestContext {
-  const userId = get(HEADERS.user) ?? (devMode ? "dev-user-0001" : undefined);
-  if (!userId || !USER_ID.test(userId)) throw new ContextError("missing or invalid user id");
-
-  const profile = parseJson(get(HEADERS.profile), ProfileSchema) ?? (devMode ? DEV_PROFILE : null);
-  if (!profile) throw new ContextError("missing or invalid profile");
+/** Reads the user context from a request's `params._meta`. */
+export function contextFromMeta(meta: unknown, devMode: boolean): RequestContext {
+  const raw = (meta as Record<string, unknown> | undefined)?.[CONTEXT_META_KEY];
+  if (raw === undefined && devMode) {
+    return {
+      user: {
+        userId: "dev-user-0001",
+        profile: DEV_PROFILE,
+        timeZone: "Europe/Helsinki",
+        country: "FI",
+      },
+      hp: null,
+    };
+  }
+  const parsed = ContextSchema.safeParse(raw);
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path.join(".") || "context";
+    throw new ContextError(`missing or invalid ${field}`);
+  }
+  const { userId, profile, hp, timeZone, country } = parsed.data;
   try {
     validateProfile(profile);
   } catch (e) {
     throw new ContextError((e as Error).message);
   }
-
-  const tz = get(HEADERS.timeZone) ?? "Europe/Helsinki";
-  if (!isValidTimeZone(tz)) throw new ContextError("invalid time zone");
-  const country = (get(HEADERS.country) ?? "FI").toUpperCase();
-  if (!/^[A-Z]{2}$/.test(country)) throw new ContextError("invalid country");
-
+  if (!isValidTimeZone(timeZone)) throw new ContextError("invalid time zone");
   return {
-    user: { userId, profile, timeZone: tz, country },
-    hp: parseJson(get(HEADERS.hp), HpSchema),
+    user: { userId, profile, timeZone, country: country.toUpperCase() },
+    hp: hp ?? null,
   };
-}
-
-function parseJson<T>(raw: string | undefined, schema: z.ZodType<T>): T | null {
-  if (!raw || raw.length > 2000) return null;
-  try {
-    const parsed = schema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
