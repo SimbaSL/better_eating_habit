@@ -27,9 +27,9 @@ export function sortMeals(meals: readonly Meal[]): Meal[] {
   return [...meals].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 }
 
-/** The next meal is the first planned meal in the user's own list order. */
+/** The first planned meal. Expects meals already in list order (see sortMeals). */
 export function nextMeal(meals: readonly Meal[]): Meal | undefined {
-  return sortMeals(meals).find((m) => m.status === "planned");
+  return meals.find((m) => m.status === "planned");
 }
 
 export function eatenTotal(meals: readonly Meal[]): Nutrients {

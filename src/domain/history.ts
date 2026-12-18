@@ -2,7 +2,7 @@ import { addDays, daysBetween, eachDay, weekStart } from "./dates.js";
 import { eatenTotal } from "./day.js";
 import { ingredientIcon } from "./icons.js";
 import { percentOf, rounded, ZERO } from "./nutrients.js";
-import type { Meal, NutrientKey, Nutrients } from "./types.js";
+import { type Meal, NUTRIENT_KEYS, type NutrientKey, type Nutrients } from "./types.js";
 
 export type RangePreset = "2d" | "7d" | "1m" | "1y";
 
@@ -99,7 +99,7 @@ export function buildHistory(
 
   const complete = days.filter((d) => !d.partial && d.mealCount > 0);
   const daysMetPct = { ...ZERO };
-  for (const key of ["kcal", "proteinG", "fibreG", "vitaminsPct"] as const) {
+  for (const key of NUTRIENT_KEYS) {
     const met = complete.filter((d) => targetMet(key, percentOf(d.eaten, targets)[key])).length;
     daysMetPct[key] = complete.length > 0 ? Math.round((met / complete.length) * 100) : 0;
   }
@@ -130,7 +130,7 @@ function groupWeeks(
     const logged = group.filter((d) => d.mealCount > 0);
     const avg = { ...ZERO };
     for (const d of logged) {
-      for (const key of ["kcal", "proteinG", "fibreG", "vitaminsPct"] as const) {
+      for (const key of NUTRIENT_KEYS) {
         avg[key] += d.eaten[key] / logged.length;
       }
     }

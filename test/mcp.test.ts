@@ -156,6 +156,7 @@ describe("MCP over HTTP", () => {
     expect(content.mimeType).toBe("text/html;profile=mcp-app");
     expect(content.text).toContain("globalThis.ExtApps=");
     expect(content.text).not.toContain("__EXT_APPS_BUNDLE__");
+    expect(content.text).not.toContain("__ICONS__");
   });
 
   it("returns today's data with the HP totals, and reports HP actions", async () => {

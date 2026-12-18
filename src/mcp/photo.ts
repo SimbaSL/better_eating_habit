@@ -3,7 +3,11 @@ import { UserInputError } from "../service.js";
 
 /** Largest decoded photo accepted inline. The Today screen shrinks photos well below this. */
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const MEDIA_TYPES: readonly ImageMediaType[] = ["image/jpeg", "image/png", "image/webp"];
+export const MEDIA_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const satisfies readonly ImageMediaType[];
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 export interface PhotoArgs {

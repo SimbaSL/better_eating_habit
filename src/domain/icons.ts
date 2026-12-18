@@ -1,5 +1,5 @@
 /** Emoji for common ingredients. The first keyword found in the name wins. */
-const ICONS: readonly [keyword: string, icon: string][] = [
+export const ICONS: readonly [keyword: string, icon: string][] = [
   ["kefir", "🥛"],
   ["milk", "🥛"],
   ["yogurt", "🥛"],

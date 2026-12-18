@@ -485,8 +485,8 @@ function chart(data, n) {
   return s;
 }
 
-const ICONS = [["kefir","🥛"],["milk","🥛"],["yog","🥛"],["quark","🥛"],["cheese","🧀"],["egg","🥚"],["salad","🥗"],["lettuce","🥬"],["apple","🍎"],["banana","🍌"],["berr","🫐"],["tomato","🍅"],["cucumber","🥒"],["carrot","🥕"],["broccoli","🥦"],["potato","🥔"],["bread","🍞"],["oat","🥣"],["rice","🍚"],["pasta","🍝"],["salmon","🐟"],["fish","🐟"],["chicken","🍗"],["soup","🍲"]];
-function iconFor(name) { const l = name.toLowerCase(); return ICONS.find(([k]) => l.includes(k))?.[1] ?? "🍽️"; }
+/*__ICONS__*/
+function iconFor(name) { const l = name.toLowerCase(); return ICONS.find(([k]) => l.includes(k))?.[1] ?? DEFAULT_ICON; }
 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.menuFor) { state.menuFor = null; render(); } });
 

@@ -9,10 +9,11 @@ import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { FoodAiError } from "../ai/foodAi.js";
 import { HP_ACTIONS_META_KEY, HP_TOTALS_META_KEY } from "../domain/hp.js";
+import { DEFAULT_ICON, ICONS } from "../domain/icons.js";
 import type { HpAction } from "../domain/types.js";
-import { type EatingService, MAX_NAME_LENGTH, UserInputError } from "../service.js";
+import { type EatingService, MAX_GRAMS, MAX_NAME_LENGTH, UserInputError } from "../service.js";
 import type { RequestContext } from "./context.js";
-import { toPhotoInput } from "./photo.js";
+import { MEDIA_TYPES, toPhotoInput } from "./photo.js";
 
 export const TODAY_URI = "ui://better-eating-habit/today.html";
 const VERSION = "0.1.0";
@@ -37,7 +38,10 @@ export function loadTodayHtml(widgetPath: string): string {
     });
     return `globalThis.ExtApps={${pairs.join(",")}};`;
   });
-  return readFileSync(widgetPath, "utf8").replace("/*__EXT_APPS_BUNDLE__*/", () => bundle);
+  const icons = `const ICONS=${JSON.stringify(ICONS)},DEFAULT_ICON=${JSON.stringify(DEFAULT_ICON)};`;
+  return readFileSync(widgetPath, "utf8")
+    .replace("/*__EXT_APPS_BUNDLE__*/", () => bundle)
+    .replace("/*__ICONS__*/", () => icons);
 }
 
 const mealId = z.string().uuid().describe("Meal id from open_today");
@@ -48,7 +52,7 @@ const photoShape = {
     .optional()
     .describe("https link to the photo in Better Human storage"),
   photoBase64: z.string().max(7_000_000).optional().describe("Inline photo, base64"),
-  mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]).optional(),
+  mediaType: z.enum(MEDIA_TYPES).optional(),
 };
 
 /**
@@ -148,7 +152,7 @@ export function buildServer(
       inputSchema: {
         mealId,
         items: z
-          .array(z.object({ name: z.string().max(60), grams: z.number() }))
+          .array(z.object({ name: z.string().max(60), grams: z.number().min(1).max(MAX_GRAMS) }))
           .min(1)
           .max(30),
       },

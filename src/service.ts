@@ -7,6 +7,7 @@ import {
   buildHistory,
   type DateRange,
   type History,
+  normalizeName,
   presetRange,
   type RangePreset,
   validateRange,
@@ -30,6 +31,7 @@ export interface UserContext {
 
 export const MAX_MEALS_PER_DAY = 12;
 export const MAX_NAME_LENGTH = 40;
+export const MAX_GRAMS = 3000;
 export const DEFAULT_MEAL_NAMES = ["Breakfast", "Lunch", "Dinner"];
 
 export interface ActionResult<T> {
@@ -121,15 +123,17 @@ export class EatingService {
   ): Promise<DaySummary> {
     const meal = await this.mustGet(ctx, mealId);
     if (meal.status !== "logged") throw new UserInputError("Add a photo before editing the foods.");
-    const previous = new Map(meal.items.map((i) => [i.name.toLowerCase(), i]));
+    const previous = new Map(meal.items.map((i) => [normalizeName(i.name), i]));
     meal.items = items.map(({ name, grams }) => {
       const cleaned = cleanFood(name);
-      if (!(grams > 0 && grams <= 3000)) throw new UserInputError("Grams must be 1 to 3000.");
+      if (!(grams > 0 && grams <= MAX_GRAMS)) {
+        throw new UserInputError(`Grams must be 1 to ${MAX_GRAMS}.`);
+      }
       const known = this.foods.per100g(cleaned);
       if (known)
         return { name: cleaned, grams, nutrients: forGrams(known, grams), source: "database" };
       // Keep the model's estimate for a food it found, rescaled to the new grams.
-      const old = previous.get(cleaned.toLowerCase());
+      const old = previous.get(cleaned);
       if (old && old.grams > 0) {
         const nutrients = scale(old.nutrients, grams / old.grams);
         return { name: cleaned, grams, nutrients, source: old.source };
@@ -188,7 +192,7 @@ export class EatingService {
 
   private toFoodItem(rawName: string, grams: number, estimate: Nutrients): FoodItem {
     const name = cleanFood(rawName);
-    const g = Math.min(3000, Math.max(1, Math.round(grams)));
+    const g = Math.min(MAX_GRAMS, Math.max(1, Math.round(grams)));
     const known = this.foods.per100g(name);
     return known
       ? { name, grams: g, nutrients: forGrams(known, g), source: "database" }
@@ -224,9 +228,9 @@ function cleanName(raw: string): string {
 }
 
 function cleanFood(raw: string): string {
-  const name = raw.replace(/\s+/g, " ").trim().slice(0, 60);
+  const name = normalizeName(raw).slice(0, 60);
   if (name.length === 0) throw new UserInputError("A food needs a name.");
-  return name.toLowerCase();
+  return name;
 }
 
 /** Keeps model estimates inside physically plausible per-100 g bounds. */
